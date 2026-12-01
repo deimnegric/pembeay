@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fbe4ea">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Pembe Ay">
+<title>Pembe Ay</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+  :root{
+    --bg:#fbe4ea;
+    --ink:#8c3a58;
+    --accent:#d6477a;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0}
+  body{
+    min-height:100vh;min-height:100dvh;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Rounded","Segoe UI",system-ui,sans-serif;
+    display:flex;flex-direction:column;align-items:center;
+    gap:14px;
+    padding:calc(env(safe-area-inset-top) + 18px) 0 calc(env(safe-area-inset-bottom) + 28px);
+  }
+
+  /* logo */
+  .cat{width:68px;height:68px;object-fit:contain;display:block;margin-bottom:-2px;
+       filter:drop-shadow(0 3px 6px rgba(176,47,95,.16))}
+
+  /* bugün X. gün + yavaş dönen çerçeve */
+  .badge{
+    position:relative;display:inline-block;padding:2px;border-radius:999px;
+    overflow:hidden;background:#f1bccb;isolation:isolate;
+  }
+  .badge::before{
+    content:"";position:absolute;z-index:-1;
+    left:50%;top:50%;width:240%;aspect-ratio:1;
+    margin-left:-120%;margin-top:-120%;
+    background:conic-gradient(from 0deg,transparent 0 58%,#e2527f 84%,transparent 100%);
+    animation:spin 14s linear infinite;
+  }
+  .badge span{
+    display:block;padding:10px 24px;border-radius:999px;
+    background:var(--bg);color:var(--ink);
+    font-weight:600;font-size:16px;letter-spacing:.2px;
+  }
+  .badge.idle::before{animation-duration:32s;opacity:.5}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* butonlar */
+  #stack{display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:4px}
+  .btn{
+    --f:#f8d6e1; --b:#e3a3b8; --t:#8c3a58;
+    width:min(84vw,320px);height:50px;
+    border-radius:22px;
+    border:1.5px solid var(--b);
+    background:var(--f);color:var(--t);
+    font:inherit;font-weight:600;font-size:17px;
+    display:flex;align-items:center;justify-content:center;
+    transition:background .45s ease,border-color .45s ease,transform .12s ease,box-shadow .3s ease,opacity .3s ease;
+    cursor:pointer;
+  }
+  .btn:active{transform:scale(.98)}
+  .btn.top{--f:#d6477a;--b:#b02f5f;--t:#fff;font-size:19px;letter-spacing:.2px}
+  .btn.top.active{cursor:default}
+  .btn.today{box-shadow:0 0 0 4px rgba(214,71,122,.22)}
+  .btn.done{--f:#fdeef3;--b:#d98aa6;--t:#a23d63;margin-top:8px}
+  .btn.small{width:150px;height:36px;border-radius:18px;font-size:14px;--f:transparent;--b:#dca0b5;--t:#a23d63;margin-top:-2px}
+  .btn:disabled{opacity:.45;cursor:default}
+  .btn:disabled:active{transform:none}
+
+  /* bildirim çubuğu */
+  #pushBar{margin-top:14px;min-height:20px;text-align:center;font-size:13px;color:#b0687f;padding:0 24px}
+  #pushBar button{
+    font:inherit;font-size:14px;font-weight:600;color:#a23d63;background:transparent;
+    border:1.5px solid #dca0b5;border-radius:18px;padding:8px 18px;cursor:pointer;
+  }
+
+  @media (max-height:700px){
+    .cat{width:52px;height:52px}
+    .btn{height:46px}
+    #stack{gap:8px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .badge::before{animation:none}
+    .btn{transition:none}
+  }
+</style>
+</head>
+<body>
+  <img class="cat" src="icons/cat.png" alt="">
+  <div class="badge idle" id="badge"><span id="badgeText">…</span></div>
+  <div id="stack"></div>
+  <div id="pushBar"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js"></script>
+<script>
+(() => {
+  'use strict';
+
+  /* ====== AYARLAR (README'deki adımlarla doldur) ====== */
+  const FIREBASE_CONFIG = {
+    apiKey: "YOUR_API_KEY",
+    authDomain: "YOUR_PROJECT.firebaseapp.com",
+    projectId: "YOUR_PROJECT",
+    messagingSenderId: "YOUR_SENDER_ID",
+    appId: "YOUR_APP_ID"
+  };
+  const VAPID_KEY = "YOUR_VAPID_KEY";
+  const DAY_BUTTONS = 7;   // "regl gir"in altındaki gün butonu sayısı (2. gün … 8. gün)
+  const MAX_EXTRA   = 3;   // "gün ekle" ile en fazla kaç gün uzayabilir
+  /* ==================================================== */
+
+  const STORE = 'minnos:v1';
+  const FILLS   = ['#e5719a','#ea87a8','#ef9bb7','#f2adc5','#f5bfd1','#f7cddb','#f9d9e3'];
+  const BORDERS = ['#c9527c','#d0668b','#d77a99','#dc8ea8','#e1a0b6','#e5b0c2','#e9bfcf'];
+  const TEXTS   = ['#fff','#fff','#7d2d4a','#7d2d4a','#7d2d4a','#8c3a58','#8c3a58'];
+
+  const $ = s => document.querySelector(s);
+  const blank = () => ({ active:false, startDate:null, extra:0, history:[], updatedAt:0 });
+
+  let state = load();
+  function load(){
+    try{
+      const s = JSON.parse(localStorage.getItem(STORE));
+      if (s && typeof s === 'object') return Object.assign(blank(), s);
+    }catch(e){}
+    return blank();
+  }
+  function save(){ try{ localStorage.setItem(STORE, JSON.stringify(state)); }catch(e){} }
+
+  /* ---- tarih ---- */
+  const p2 = n => String(n).padStart(2,'0');
+  const ymd = (d = new Date()) => d.getFullYear() + '-' + p2(d.getMonth()+1) + '-' + p2(d.getDate());
+  function dayNo(start){
+    const [y,m,d] = start.split('-').map(Number);
+    const a = Date.UTC(y, m-1, d);
+    const n = new Date();
+    const b = Date.UTC(n.getFullYear(), n.getMonth(), n.getDate());
+    return Math.max(1, Math.round((b - a) / 864e5) + 1);
+  }
+
+  /* ---- çizim ---- */
+  function mk(text, cls, handler){
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn ' + cls;
+    b.textContent = text;
+    if (handler) b.addEventListener('click', handler);
+    return b;
+  }
+
+  function render(){
+    const stack = $('#stack');
+    stack.innerHTML = '';
+    const active = !!state.active && !!state.startDate;
+    const day = active ? dayNo(state.startDate) : 0;
+
+    $('#badgeText').textContent = active ? 'bugün ' + day + '. gün' : 'bugün sakin bir gün 🌸';
+    $('#badge').classList.toggle('idle', !active);
+
+    // üst buton: regl gir -> 1. gün
+    const top = mk(active ? '1. gün' : 'regl gir', 'top' + (active ? ' active' : ''), onStart);
+    if (active && day === 1) top.classList.add('today');
+    stack.append(top);
+
+    // gün butonları (2. gün ...)
+    const total = DAY_BUTTONS + (active ? state.extra : 0);
+    for (let i = 0; i < total; i++){
+      const n = i + 2;
+      const b = mk(n + '. gün', 'day');
+      if (active){
+        const t = Math.min(i, FILLS.length - 1);
+        b.style.setProperty('--f', FILLS[t]);
+        b.style.setProperty('--b', BORDERS[t]);
+        b.style.setProperty('--t', TEXTS[t]);
+        if (day === n) b.classList.add('today');
+      }
+      stack.append(b);
+    }
+
+    // regl bitti + gün ekle
+    const done = mk('regl bitti', 'done', onEnd);
+    done.disabled = !active;
+    stack.append(done);
+
+    const add = mk('+ gün ekle', 'small', onAdd);
+    add.disabled = !active || state.extra >= MAX_EXTRA;
+    stack.append(add);
+  }
+
+  /* ---- olaylar ---- */
+  function onStart(){
+    if (state.active) return;
+    state.active = true;
+    state.startDate = ymd();
+    state.extra = 0;
+    commit();
+  }
+  function onEnd(){
+    if (!state.active) return;
+    if (!confirm('regl bitti olarak işaretlensin mi?')) return;
+    const hist = Array.isArray(state.history) ? state.history : [];
+    hist.push({ start: state.startDate, end: ymd(), days: dayNo(state.startDate) + 0 });
+    state.history = hist.slice(-24);
+    state.active = false;
+    state.startDate = null;
+    state.extra = 0;
+    commit();
+  }
+  function onAdd(){
+    if (!state.active || state.extra >= MAX_EXTRA) return;
+    state.extra += 1;
+    commit();
+  }
+  function commit(){
+    state.updatedAt = Date.now();
+    save();
+    render();
+    pushState();
+  }
+
+  /* ---- Firebase ---- */
+  const configured = !!FIREBASE_CONFIG.apiKey && !FIREBASE_CONFIG.apiKey.startsWith('YOUR_');
+  let ref = null, messaging = null, swReg = null;
+
+  async function pushState(){
+    if (!ref) return;
+    try{
+      await ref.set({
+        active: !!state.active, startDate: state.startDate, extra: state.extra,
+        history: state.history, updatedAt: state.updatedAt
+      }, { merge: true });
+    }catch(e){ console.warn('sync', e); }
+  }
+
+  async function initFirebase(){
+    if (!configured || !window.firebase) return;
+    try{
+      firebase.initializeApp(FIREBASE_CONFIG);
+      await firebase.auth().signInAnonymously();
+      const uid = firebase.auth().currentUser.uid;
+      ref = firebase.firestore().collection('devices').doc(uid);
+
+      const snap = await ref.get();
+      if (snap.exists){
+        const r = snap.data();
+        if ((r.updatedAt || 0) > (state.updatedAt || 0)){
+          state = Object.assign(blank(), {
+            active: !!r.active, startDate: r.startDate || null, extra: r.extra || 0,
+            history: r.history || [], updatedAt: r.updatedAt || 0
+          });
+          save(); render();
+        }
+      }
+      await pushState();
+      if ('Notification' in window && Notification.permission === 'granted') await enablePush(true);
+    }catch(e){ console.warn('firebase', e); }
+    updatePushUI();
+  }
+
+  async function enablePush(silent){
+    try{
+      if (!ref || !('Notification' in window)) return;
+      if (!(await firebase.messaging.isSupported())) return;
+      if (!silent){
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted'){ updatePushUI(); return; }
+      }
+      swReg = swReg || await navigator.serviceWorker.register('firebase-messaging-sw.js');
+      await navigator.serviceWorker.ready;
+      messaging = messaging || firebase.messaging();
+      const token = await messaging.getToken({ vapidKey: VAPID_KEY, serviceWorkerRegistration: swReg });
+      if (token) await ref.set({ token: token, tokenAt: Date.now() }, { merge: true });
+      if (!enablePush._fg){
+        enablePush._fg = true;
+        messaging.onMessage(p => {
+          const d = (p && p.data) || {};
+          swReg.showNotification(d.title || '🌸', { body: d.body || '', icon: 'icons/icon-192.png', tag: d.tag });
+        });
+      }
+    }catch(e){ console.warn('push', e); }
+    updatePushUI();
+  }
+
+  function updatePushUI(){
+    const bar = $('#pushBar');
+    bar.innerHTML = '';
+    if (!configured) return;
+    const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    const standalone = window.navigator.standalone === true ||
+      (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+
+    if (isIOS && !standalone){
+      bar.textContent = 'bildirim için: paylaş simgesi → "ana ekrana ekle", sonra oradan aç 💗';
+      return;
+    }
+    if (!('Notification' in window)) return;
+    if (Notification.permission === 'default'){
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = 'bildirimleri aç 🔔';
+      b.addEventListener('click', () => enablePush(false));
+      bar.append(b);
+    } else if (Notification.permission === 'denied'){
+      bar.textContent = 'bildirimler kapalı · ayarlardan açabilirsin';
+    }
+  }
+
+  /* ---- yaşam döngüsü ---- */
+  render();
+  updatePushUI();
+  initFirebase();
+
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+  setInterval(render, 60 * 1000);   // gece yarısı gün sayısı kendiliğinden ilerlesin
+
+  if ('serviceWorker' in navigator){
+    navigator.serviceWorker.register('firebase-messaging-sw.js').then(r => { swReg = r; }).catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>

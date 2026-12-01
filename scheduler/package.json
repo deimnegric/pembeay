@@ -1,0 +1,14 @@
+{
+  "name": "minnos-scheduler",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Günde 3 rastgele saatte iltifat bildirimi gönderir",
+  "main": "send.js",
+  "scripts": {
+    "start": "node send.js",
+    "test": "node test.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}

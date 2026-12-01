@@ -1,0 +1,35 @@
+name: iltifat-bildirimi
+
+on:
+  schedule:
+    # UTC 06:00–18:59 = Türkiye 09:00–21:59, her 15 dakikada bir
+    - cron: '*/15 6-18 * * *'
+  workflow_dispatch:
+    inputs:
+      test:
+        description: 'Hemen bir test bildirimi gönder'
+        type: boolean
+        default: false
+
+concurrency:
+  group: iltifat
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Bağımlılıkları kur
+        run: npm install --omit=dev --no-audit --no-fund
+        working-directory: scheduler
+      - name: Bildirimleri gönder
+        run: node send.js
+        working-directory: scheduler
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          TEST_NOW: ${{ inputs.test && '1' || '0' }}
