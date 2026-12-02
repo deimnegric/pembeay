@@ -110,13 +110,13 @@
 
   /* ====== AYARLAR (README'deki adımlarla doldur) ====== */
   const FIREBASE_CONFIG = {
-    apiKey: "YOUR_API_KEY",
-    authDomain: "YOUR_PROJECT.firebaseapp.com",
-    projectId: "YOUR_PROJECT",
-    messagingSenderId: "YOUR_SENDER_ID",
-    appId: "YOUR_APP_ID"
+    apiKey: "AIzaSyCCWSeN6Sr7Yk42xdr1Q_wL7rjvGdKZvR8",
+    authDomain: "pembeay.firebaseapp.com",
+    projectId: "pembeay",
+    messagingSenderId: "385362022544",
+    appId: "1:385362022544:web:3aef080994c5077f564815"
   };
-  const VAPID_KEY = "YOUR_VAPID_KEY";
+  const VAPID_KEY = "BGnX1-QgG1uAR_SfL_c9N5XiES92W7j8O9kM1VrK6pMKqAtCm0P3L7uHARvM8euGZNQXYYGiaGdUsO6YaHqUCMk";
   const DAY_BUTTONS = 7;   // "regl gir"in altındaki gün butonu sayısı (2. gün … 8. gün)
   const MAX_EXTRA   = 3;   // "gün ekle" ile en fazla kaç gün uzayabilir
   /* ==================================================== */
@@ -234,6 +234,23 @@
   const configured = !!FIREBASE_CONFIG.apiKey && !FIREBASE_CONFIG.apiKey.startsWith('YOUR_');
   let ref = null, messaging = null, swReg = null;
 
+  /* ?debug=1 ile açılırsa adım adım durum yazar (teşhis için) */
+  const DEBUG = /[?&]debug=1/.test(location.search);
+  function dbg(msg){
+    console.log('[pembe-ay]', msg);
+    if (!DEBUG) return;
+    let el = document.getElementById('dbg');
+    if (!el){
+      el = document.createElement('pre');
+      el.id = 'dbg';
+      el.style.cssText = 'width:92vw;max-width:420px;margin:8px 0 0;padding:10px;font:11px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word;background:#fff;border:1px solid #e3a3b8;border-radius:12px;color:#5a2a3c';
+      document.body.appendChild(el);
+    }
+    el.textContent += msg + '\n';
+  }
+  window.addEventListener('error', e => dbg('JS HATASI: ' + e.message));
+  window.addEventListener('unhandledrejection', e => dbg('SÖZ HATASI: ' + (e.reason && (e.reason.code || e.reason.message) || e.reason)));
+
   async function pushState(){
     if (!ref) return;
     try{
@@ -241,18 +258,23 @@
         active: !!state.active, startDate: state.startDate, extra: state.extra,
         history: state.history, updatedAt: state.updatedAt
       }, { merge: true });
-    }catch(e){ console.warn('sync', e); }
+      dbg('4) Firestore yazıldı ✔ (devices/' + ref.id + ')');
+    }catch(e){ console.warn('sync', e); dbg('4) Firestore YAZMA HATASI: ' + (e.code || e.message)); }
   }
 
   async function initFirebase(){
+    dbg('0) ayar dolu mu: ' + configured + ' | firebase yüklendi mi: ' + !!window.firebase + ' | alan adı: ' + location.hostname);
     if (!configured || !window.firebase) return;
     try{
       firebase.initializeApp(FIREBASE_CONFIG);
+      dbg('1) Firebase başlatıldı, proje: ' + FIREBASE_CONFIG.projectId);
       await firebase.auth().signInAnonymously();
       const uid = firebase.auth().currentUser.uid;
+      dbg('2) anonim giriş ✔ uid: ' + uid.slice(0, 8) + '…');
       ref = firebase.firestore().collection('devices').doc(uid);
 
       const snap = await ref.get();
+      dbg('3) Firestore okuma ✔ (belge var mı: ' + snap.exists + ')');
       if (snap.exists){
         const r = snap.data();
         if ((r.updatedAt || 0) > (state.updatedAt || 0)){
@@ -265,7 +287,7 @@
       }
       await pushState();
       if ('Notification' in window && Notification.permission === 'granted') await enablePush(true);
-    }catch(e){ console.warn('firebase', e); }
+    }catch(e){ console.warn('firebase', e); dbg('HATA: ' + (e.code || '') + ' ' + (e.message || e)); }
     updatePushUI();
   }
 
@@ -289,7 +311,7 @@
           swReg.showNotification(d.title || '🌸', { body: d.body || '', icon: 'icons/icon-192.png', tag: d.tag });
         });
       }
-    }catch(e){ console.warn('push', e); }
+    }catch(e){ console.warn('push', e); dbg('BİLDİRİM HATASI: ' + (e.code || '') + ' ' + (e.message || e)); }
     updatePushUI();
   }
 
