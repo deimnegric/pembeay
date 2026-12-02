@@ -359,13 +359,7 @@
       messaging = messaging || firebase.messaging();
       const token = await messaging.getToken({ vapidKey: VAPID_KEY, serviceWorkerRegistration: swReg });
       if (token) await ref.set({ token: token, tokenAt: Date.now() }, { merge: true });
-      if (!enablePush._fg){
-        enablePush._fg = true;
-        messaging.onMessage(p => {
-          const d = (p && p.data) || {};
-          swReg.showNotification(d.title || '🌸', { body: d.body || '', icon: 'icons/icon-192.png', tag: d.tag });
-        });
-      }
+      dbg('5) bildirim token alındı ✔ ' + (token ? token.slice(0, 10) + '…' : 'YOK'));
     }catch(e){ console.warn('push', e); dbg('BİLDİRİM HATASI: ' + (e.code || '') + ' ' + (e.message || e)); }
     updatePushUI();
   }
