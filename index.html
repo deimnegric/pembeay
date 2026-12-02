@@ -93,6 +93,13 @@
     font-size:14px;color:#8c3a58;
   }
   #history .row .len{font-weight:600;white-space:nowrap}
+  #history .row .right{display:flex;align-items:center;gap:10px;flex-shrink:0}
+  #history .row .x{
+    width:26px;height:26px;padding:0;border-radius:50%;
+    border:1.2px solid #e3a3b8;background:transparent;color:#a23d63;
+    font:inherit;font-size:15px;line-height:1;cursor:pointer;
+  }
+  #history .row .x:active{background:#f8d6e1}
   #history .row.now{border-color:#d6477a;background:#fff}
   #history .empty{text-align:center;font-size:13px;color:#c590a3}
 
@@ -232,7 +239,7 @@
     if (active) rows.push({ a: fmtDate(state.startDate), b: 'devam ediyor', len: day + '. gün', now: true });
     const hist = Array.isArray(state.history) ? state.history.slice() : [];
     hist.sort((x, y) => String(y.start).localeCompare(String(x.start)));   // en yeni en üstte
-    hist.forEach(p => rows.push({ a: fmtDate(p.start), b: fmtDate(p.end), len: p.days + ' gün' }));
+    hist.forEach(p => rows.push({ a: fmtDate(p.start), b: fmtDate(p.end), len: p.days + ' gün', start: p.start, end: p.end }));
 
     if (!rows.length){
       const e = document.createElement('div');
@@ -249,9 +256,31 @@
       const len = document.createElement('span');
       len.className = 'len';
       len.textContent = r.len;
-      row.append(range, len);
+      const right = document.createElement('span');
+      right.className = 'right';
+      right.append(len);
+      if (r.start){
+        const x = document.createElement('button');
+        x.type = 'button';
+        x.className = 'x';
+        x.textContent = '×';
+        x.setAttribute('aria-label', 'kaydı sil');
+        x.addEventListener('click', () => removeHistory(r.start, r.end));
+        right.append(x);
+      }
+      row.append(range, right);
       box.append(row);
     });
+  }
+
+  function removeHistory(start, end){
+    if (!confirm(fmtDate(start) + ' – ' + fmtDate(end) + ' kaydı silinsin mi?')) return;
+    const hist = Array.isArray(state.history) ? state.history : [];
+    const i = hist.findIndex(p => p.start === start && p.end === end);
+    if (i < 0) return;
+    hist.splice(i, 1);
+    state.history = hist;
+    commit();
   }
 
   /* ---- olaylar ---- */
