@@ -83,6 +83,19 @@
     border:1.5px solid #dca0b5;border-radius:18px;padding:8px 18px;cursor:pointer;
   }
 
+  /* geçmiş dönemler */
+  #history{width:min(84vw,320px);margin-top:18px}
+  #history h2{margin:0 0 10px;text-align:center;font-size:14px;font-weight:600;letter-spacing:.3px;color:#b0687f}
+  #history .row{
+    display:flex;justify-content:space-between;align-items:center;gap:10px;
+    padding:11px 16px;margin-bottom:8px;
+    border:1.5px solid #ecbdcc;border-radius:18px;background:#fdeef3;
+    font-size:14px;color:#8c3a58;
+  }
+  #history .row .len{font-weight:600;white-space:nowrap}
+  #history .row.now{border-color:#d6477a;background:#fff}
+  #history .empty{text-align:center;font-size:13px;color:#c590a3}
+
   @media (max-height:700px){
     .cat{width:52px;height:52px}
     .btn{height:46px}
@@ -99,6 +112,7 @@
   <div class="badge idle" id="badge"><span id="badgeText">…</span></div>
   <div id="stack"></div>
   <div id="pushBar"></div>
+  <div id="history"></div>
 
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -197,6 +211,47 @@
     const add = mk('+ gün ekle', 'small', onAdd);
     add.disabled = !active || state.extra >= MAX_EXTRA;
     stack.append(add);
+
+    renderHistory(active, day);
+  }
+
+  const MONTHS = ['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara'];
+  function fmtDate(s){
+    const [y, m, d] = String(s).split('-').map(Number);
+    return d + ' ' + MONTHS[m - 1] + ' ' + y;
+  }
+
+  function renderHistory(active, day){
+    const box = $('#history');
+    box.innerHTML = '';
+    const h2 = document.createElement('h2');
+    h2.textContent = 'geçmiş dönemler';
+    box.append(h2);
+
+    const rows = [];
+    if (active) rows.push({ a: fmtDate(state.startDate), b: 'devam ediyor', len: day + '. gün', now: true });
+    const hist = Array.isArray(state.history) ? state.history.slice() : [];
+    hist.sort((x, y) => String(y.start).localeCompare(String(x.start)));   // en yeni en üstte
+    hist.forEach(p => rows.push({ a: fmtDate(p.start), b: fmtDate(p.end), len: p.days + ' gün' }));
+
+    if (!rows.length){
+      const e = document.createElement('div');
+      e.className = 'empty';
+      e.textContent = 'henüz kayıt yok';
+      box.append(e);
+      return;
+    }
+    rows.forEach(r => {
+      const row = document.createElement('div');
+      row.className = 'row' + (r.now ? ' now' : '');
+      const range = document.createElement('span');
+      range.textContent = r.a + ' – ' + r.b;
+      const len = document.createElement('span');
+      len.className = 'len';
+      len.textContent = r.len;
+      row.append(range, len);
+      box.append(row);
+    });
   }
 
   /* ---- olaylar ---- */
