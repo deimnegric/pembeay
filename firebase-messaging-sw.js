@@ -1,38 +1,38 @@
-/* Service worker: çevrimdışı önbellek + Firebase arka plan bildirimleri */
-try {
-  importScripts(
-    'https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js',
-    'https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js'
-  );
-} catch (e) { /* çevrimdışıysa SDK yüklenmez, önbellek yine çalışır */ }
+/* Service worker: bildirim gösterme + çevrimdışı önbellek.
+   Firebase SDK'sına ihtiyaç duymaz: gelen push'u doğrudan kendisi gösterir,
+   bu yüzden bu dosyada ayar yapmak gerekmez. */
 
-// index.html içindeki FIREBASE_CONFIG ile AYNI olmalı
-const FIREBASE_CONFIG = {
-  apiKey: "YOUR_API_KEY",
-  authDomain: "YOUR_PROJECT.firebaseapp.com",
-  projectId: "YOUR_PROJECT",
-  messagingSenderId: "YOUR_SENDER_ID",
-  appId: "YOUR_APP_ID"
-};
-
-try {
-  if (self.firebase && !FIREBASE_CONFIG.apiKey.startsWith('YOUR_')) {
-    firebase.initializeApp(FIREBASE_CONFIG);
-    const messaging = firebase.messaging();
-    // Sunucu sadece "data" gönderir; bildirimi burada biz gösteririz (iOS bunu şart koşar)
-    messaging.onBackgroundMessage((payload) => {
-      const d = (payload && payload.data) || {};
-      return self.registration.showNotification(d.title || '🌸', {
-        body: d.body || '',
-        icon: 'icons/icon-192.png',
-        tag: d.tag || undefined
-      });
-    });
+/* ---- push bildirimi ---- */
+self.addEventListener('push', (event) => {
+  let p = {};
+  try { p = event.data ? event.data.json() : {}; } catch (e) {
+    try { p = { body: event.data.text() }; } catch (e2) { p = {}; }
   }
-} catch (e) { /* ayar yapılmadıysa sessiz geç */ }
+  // FCM veri mesajı: { data: { title, body, tag }, ... }
+  const d = p.data || p.notification || p || {};
+  const title = d.title || '🌸 sana bir not var';
+  const opts = {
+    body: d.body || '',
+    icon: 'icons/icon-192.png',
+    badge: 'icons/favicon-32.png'
+  };
+  if (d.tag) opts.tag = d.tag;
+  // iOS her push için bildirim gösterilmesini şart koşar
+  event.waitUntil(self.registration.showNotification(title, opts));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      for (const c of list) { if ('focus' in c) return c.focus(); }
+      return self.clients.openWindow('./');
+    })
+  );
+});
 
 /* ---- önbellek ---- */
-const CACHE = 'minnos-v1';
+const CACHE = 'pembe-ay-v2';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'icons/cat.png', 'icons/icon-192.png', 'icons/icon-512.png',
@@ -64,15 +64,5 @@ self.addEventListener('fetch', (e) => {
         return res;
       })
       .catch(() => caches.match(req).then((r) => r || caches.match('index.html')))
-  );
-});
-
-self.addEventListener('notificationclick', (e) => {
-  e.notification.close();
-  e.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-      for (const c of list) { if ('focus' in c) return c.focus(); }
-      return self.clients.openWindow('./');
-    })
   );
 });
