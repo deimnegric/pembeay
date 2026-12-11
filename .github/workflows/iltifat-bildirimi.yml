@@ -2,8 +2,8 @@ name: iltifat-bildirimi
 
 on:
   schedule:
-    # UTC 06:00–18:59 = Türkiye 09:00–21:59, her 15 dakikada bir
-    - cron: '*/15 6-18 * * *'
+    # Her saat 49. dakikada test bildirimi gönder
+    - cron: '49 * * * *'
   workflow_dispatch:
     inputs:
       test:
@@ -32,4 +32,4 @@ jobs:
         working-directory: scheduler
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          TEST_NOW: ${{ inputs.test && '1' || '0' }}
+          TEST_NOW: ${{ (inputs.test || github.event_name == 'schedule') && '1' || '0' }}
