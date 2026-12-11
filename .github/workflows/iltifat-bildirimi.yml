@@ -32,4 +32,4 @@ jobs:
         working-directory: scheduler
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          TEST_NOW: ${{ (inputs.test || github.event_name == 'schedule') && '1' || '0' }}
+          TEST_NOW: ${{ github.event_name == 'schedule' && '1' || (inputs.test && '1' || '0') }}
